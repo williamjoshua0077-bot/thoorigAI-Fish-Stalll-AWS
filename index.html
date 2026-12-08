@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ThoorigAI Fish Stall — Admin Dashboard</title>
+<style>
+:root{--ink:#17212b;--muted:#64748b;--line:#e5eaf0;--blue:#315b70;--blue2:#244657;--bg:#f4f7f9;--green:#16794b;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Arial, sans-serif}
+header{background:#172b36;color:white;padding:22px max(20px,calc((100% - 1240px)/2))}
+header h1{margin:0;font-size:25px}header p{margin:4px 0 0;color:#d2dde3}
+main{max-width:1240px;margin:24px auto;padding:0 18px}
+.notice{background:#fff6df;border:1px solid #f0dfb5;border-radius:10px;padding:13px 16px;color:#684d14;margin-bottom:18px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+button{background:var(--blue);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:700;cursor:pointer}
+button:hover{background:var(--blue2)}button:disabled{opacity:.6;cursor:wait}
+.status{color:var(--muted);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.card,.panel{background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 8px #1d344008}
+.card{padding:17px}.card span{display:block;color:var(--muted);font-size:13px}.card strong{display:block;font-size:30px;margin-top:4px}
+.panel{padding:18px;margin-bottom:20px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+h2{font-size:20px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:2px}
+input,select{border:1px solid #ccd5dd;border-radius:7px;padding:10px 11px;font:inherit;min-width:0;background:white;width:100%}
+.search{max-width:260px}
+.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:760px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:13px;color:var(--muted);font-weight:700}td{font-size:14px}
+.inline{display:flex;gap:7px;align-items:center}.inline select{min-width:125px}.inline button{padding:9px 12px}
+.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}.field small{color:var(--muted)}
+.form-actions{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.message{font-size:13px}.message.ok{color:var(--green)}.message.err{color:var(--red)}
+.pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#e8f5ed;color:var(--green);font-size:12px}
+footer{text-align:center;color:var(--muted);padding:8px 0 28px;font-size:13px}
+@media(max-width:800px){.cards{grid-template-columns:repeat(2,1fr)}.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){main{padding:0 12px}.cards{gap:9px}.card{padding:13px}.card strong{font-size:25px}.panel{padding:13px}.panel-head{align-items:flex-start;flex-direction:column}.search{max-width:none}.form-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>ThoorigAI Fish Stall</h1><p>Admin Dashboard</p></header>
+<main>
+<div class="notice"><strong>Access reminder:</strong> This is an admin interface, not a login system. Do not publish or share its URL until owner-only access is configured. Protect customer order data.</div>
+<div class="toolbar"><button id="refreshBtn" type="button">↻ Refresh data</button><span class="status" id="pageStatus" aria-live="polite">Loading dashboard…</span></div>
+<section class="cards">
+ <div class="card"><span>Orders loaded</span><strong id="ordersCount">—</strong></div>
+ <div class="card"><span>Submitted orders</span><strong id="submittedCount">—</strong></div>
+ <div class="card"><span>Available fish items</span><strong id="availableCount">—</strong></div>
+ <div class="card"><span>Inventory records</span><strong id="inventoryCount">—</strong></div>
+</section>
+
+<section class="panel">
+ <div class="panel-head"><div><h2>Customer Orders</h2><div class="sub">Newest orders first when provided by the API</div></div><input class="search" id="orderSearch" placeholder="Search orders" aria-label="Search orders"></div>
+ <div class="table-wrap"><table><thead><tr><th>Order ID</th><th>Customer</th><th>Fish</th><th>Qty</th><th>Total</th><th>Collection</th><th>Status</th><th>Update</th></tr></thead><tbody id="ordersBody"><tr><td colspan="8">Loading orders…</td></tr></tbody></table></div>
+</section>
+
+<section class="panel">
+ <div class="panel-head"><div><h2>Fish Inventory</h2><div class="sub">Current records from your inventory API</div></div><input class="search" id="fishSearch" placeholder="Search fish" aria-label="Search fish"></div>
+ <div class="table-wrap"><table><thead><tr><th>Item ID</th><th>Fish</th><th>Price/kg</th><th>Quantity/kg</th><th>Availability</th></tr></thead><tbody id="inventoryBody"><tr><td colspan="5">Loading inventory…</td></tr></tbody></table></div>
+</section>
+
+<section class="panel" id="addFishPanel">
+ <div class="panel-head"><div><h2>Add New Fish</h2><div class="sub">Add a fish directly from this dashboard. It will be saved to your inventory database.</div></div></div>
+ <form id="addFishForm">
+  <div class="form-grid">
+   <div class="field"><label for="itemId">Fish Item ID</label><input id="itemId" required placeholder="e.g. FISH-008" pattern="[A-Za-z0-9-]+" title="Use letters, numbers and hyphens"></div>
+   <div class="field"><label for="fishName">Fish name</label><input id="fishName" required maxlength="80" placeholder="e.g. Red Snapper"></div>
+   <div class="field"><label for="pricePerKg">Price per kg (₹)</label><input id="pricePerKg" type="number" required min="0.01" step="0.01" placeholder="e.g. 550"></div>
+   <div class="field"><label for="quantityKg">Quantity (kg)</label><input id="quantityKg" type="number" required min="0" step="0.01" placeholder="e.g. 15"></div>
+  </div>
+  <div class="form-actions">
+   <label class="inline" style="font-size:14px"><input id="isAvailable" type="checkbox" checked style="width:auto"> Available for customers</label>
+   <button id="addFishBtn" type="submit">＋ Add Fish</button>
+   <span id="addFishMessage" class="message" role="status" aria-live="polite"></span>
+  </div>
+ </form>
+</section>
+</main>
+<footer>ThoorigAI Fish Stall · Admin dashboard</footer>
+<script>
+const API_BASE = "https://chtcaprz5c.execute-api.ap-south-1.amazonaws.com/dev";
+const INVENTORY_URL = API_BASE + "/inventory";
+const ORDERS_URL = API_BASE + "/orders";
+const ADD_INVENTORY_URL = API_BASE + "/admin/inventory";
+const UPDATE_ORDER_URL = (id) => API_BASE + "/orders/" + encodeURIComponent(id);
+
+let ordersData = [];
+let inventoryData = [];
+
+function esc(value) {
+ return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function pick(obj, keys, fallback="—") {
+ for (const k of keys) if (obj && obj[k] !== undefined && obj[k] !== null && obj[k] !== "") return obj[k];
+ return fallback;
+}
+function parseBody(data) {
+ if (typeof data === "string") { try { return JSON.parse(data); } catch (_) { return {}; } }
+ return data || {};
+}
+async function api(url, options={}) {
+ const headers = { ...(options.headers || {}) };
+ // Only send JSON content type when a request actually has a JSON body.
+ // This avoids unnecessary CORS preflight requests for GET requests.
+ if (options.body !== undefined && options.body !== null) headers["Content-Type"] = "application/json";
+ const response = await fetch(url, { ...options, headers });
+ const raw = await response.text();
+ let data; try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = {message:raw}; }
+ if (!response.ok) throw new Error(data.message || data.error || `Request failed (${response.status})`);
+ return parseBody(data);
+}
+function getList(data, keys) {
+ if (Array.isArray(data)) return data;
+ for (const key of keys) if (Array.isArray(data?.[key])) return data[key];
+ if (typeof data?.body === "string") { try { const b=JSON.parse(data.body); for(const key of keys) if(Array.isArray(b?.[key])) return b[key]; } catch(_){} }
+ return [];
+}
+function money(v) { const n=Number(v); return Number.isFinite(n) ? "₹"+n.toLocaleString("en-IN",{maximumFractionDigits:2}) : esc(v); }
+
+function renderOrders() {
+ const q=document.getElementById("orderSearch").value.trim().toLowerCase();
+ const rows=ordersData.filter(o=>JSON.stringify(o).toLowerCase().includes(q));
+ const body=document.getElementById("ordersBody");
+ if(!rows.length){body.innerHTML='<tr><td colspan="8">No matching orders.</td></tr>';return;}
+ body.innerHTML=rows.map(o=>{
+  const id=pick(o,["orderId","OrderId","id"]);
+  const customer=pick(o,["customerName","name","customer"]);
+  const fish=pick(o,["fishName","fish"]);
+  const qty=pick(o,["quantityKg","quantity","qty"]);
+  const total=pick(o,["totalPrice","total","price"]);
+  const collection=pick(o,["collectionTime","pickupTime","collection"]);
+  const status=String(pick(o,["status"],"Submitted"));
+  const statuses=["Submitted","Ready","Collected","Cancelled"];
+  const opts=statuses.map(s=>`<option value="${s}" ${status.toLowerCase()===s.toLowerCase()?"selected":""}>${s}</option>`).join("");
+  return `<tr><td>${esc(id)}</td><td>${esc(customer)}</td><td>${esc(fish)}</td><td>${esc(qty)}${typeof qty==="number"?" kg":""}</td><td>${money(total)}</td><td>${esc(collection)}</td><td>${esc(status)}</td><td><div class="inline"><select aria-label="Status for ${esc(id)}" id="status-${esc(id)}">${opts}</select><button type="button" onclick="saveOrderStatus('${esc(id).replace(/'/g,"&#39;")}')">Save</button></div></td></tr>`;
+ }).join("");
+}
+function renderInventory() {
+ const q=document.getElementById("fishSearch").value.trim().toLowerCase();
+ const rows=inventoryData.filter(f=>JSON.stringify(f).toLowerCase().includes(q));
+ const body=document.getElementById("inventoryBody");
+ if(!rows.length){body.innerHTML='<tr><td colspan="5">No matching fish.</td></tr>';return;}
+ body.innerHTML=rows.map(f=>{
+  const id=pick(f,["itemId","ItemId","id"]);
+  const name=pick(f,["fishName","name"]);
+  const price=pick(f,["pricePerKg","price"]);
+  const qty=pick(f,["quantityKg","quantity"]);
+  const available=(f.isAvailable===true || String(f.isAvailable).toLowerCase()==="true") ? "Available" : "Unavailable";
+  return `<tr><td>${esc(id)}</td><td>${esc(name)}</td><td>${money(price)}</td><td>${esc(qty)}</td><td><span class="pill" style="${available==="Unavailable"?"background:#fcebea;color:#b42318":""}">${available}</span></td></tr>`;
+ }).join("");
+}
+function updateCards(){
+ document.getElementById("ordersCount").textContent=ordersData.length;
+ document.getElementById("submittedCount").textContent=ordersData.filter(o=>String(o.status||"").toLowerCase()==="submitted").length;
+ document.getElementById("availableCount").textContent=inventoryData.filter(f=>f.isAvailable===true && Number(f.quantityKg)>0).length;
+ document.getElementById("inventoryCount").textContent=inventoryData.length;
+}
+async function refreshData(){
+ const status=document.getElementById("pageStatus");
+ status.textContent="Refreshing…";
+ const results=await Promise.allSettled([api(ORDERS_URL),api(INVENTORY_URL)]);
+ if(results[0].status==="fulfilled") ordersData=getList(results[0].value,["orders","items","data"]);
+ if(results[1].status==="fulfilled") inventoryData=getList(results[1].value,["items","inventory","fish","data"]);
+ renderOrders();renderInventory();updateCards();
+ const errors=[];
+ if(results[0].status==="rejected") errors.push("Orders: "+results[0].reason.message);
+ if(results[1].status==="rejected") errors.push("Inventory: "+results[1].reason.message);
+ status.textContent=errors.length?errors.join(" | "):"Data refreshed.";
+}
+async function saveOrderStatus(orderId){
+ const select=document.getElementById("status-"+orderId);
+ if(!select)return;
+ try{
+  await api(UPDATE_ORDER_URL(orderId),{method:"PUT",body:JSON.stringify({status:select.value})});
+  document.getElementById("pageStatus").textContent="Order status updated.";
+  await refreshData();
+ }catch(e){document.getElementById("pageStatus").textContent="Could not update order: "+e.message;}
+}
+document.getElementById("addFishForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const msg=document.getElementById("addFishMessage"),btn=document.getElementById("addFishBtn");
+ const itemId=document.getElementById("itemId").value.trim().toUpperCase();
+ const fishName=document.getElementById("fishName").value.trim();
+ const pricePerKg=Number(document.getElementById("pricePerKg").value);
+ const quantityKg=Number(document.getElementById("quantityKg").value);
+ const isAvailable=document.getElementById("isAvailable").checked;
+ if(!itemId||!fishName||!Number.isFinite(pricePerKg)||pricePerKg<=0||!Number.isFinite(quantityKg)||quantityKg<0){msg.className="message err";msg.textContent="Enter a valid ID, name, price and quantity.";return;}
+ if(inventoryData.some(f=>String(f.itemId||"").toUpperCase()===itemId)){msg.className="message err";msg.textContent="That item ID already exists. Choose a new ID.";return;}
+ const payload={itemId,fishName,pricePerKg,quantityKg,isAvailable};
+ btn.disabled=true;msg.className="message";msg.textContent="Saving fish…";
+ try{
+  const result=await api(ADD_INVENTORY_URL,{method:"PUT",body:JSON.stringify(payload)});
+  msg.className="message ok";msg.textContent=(result.message||"Fish added successfully.")+" ("+itemId+")";
+  e.target.reset();document.getElementById("isAvailable").checked=true;
+  await refreshData();
+ }catch(err){
+  msg.className="message err";msg.textContent="Could not add fish: "+err.message;
+ }finally{btn.disabled=false;}
+});
+document.getElementById("refreshBtn").addEventListener("click",refreshData);
+document.getElementById("orderSearch").addEventListener("input",renderOrders);
+document.getElementById("fishSearch").addEventListener("input",renderInventory);
+refreshData();
+</script>
+</body>
+</html>
